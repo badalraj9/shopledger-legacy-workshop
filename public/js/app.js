@@ -37,6 +37,11 @@ function fmtMoney(n) {
   return '₹' + val.toFixed(2);
 }
 
+function fmtReconciliationVariance(totalDelta, totalChecked, missingTotalCount) {
+  if (missingTotalCount === totalChecked) return 'Δ unavailable';
+  return (missingTotalCount > 0 ? 'Partial Δ ' : 'Δ ') + fmtMoney(totalDelta);
+}
+
 function loadDashboardSummary() {
   get('/api/reports/dashboard', function (data) {
     if (!data || !data.summary) return;
@@ -65,12 +70,13 @@ function loadDashboardSummary() {
 
     if (s.reconciliationMismatchCount > 0) {
       alertBtn.className = 'alert-chip';
-      alertText.textContent = s.reconciliationMismatchCount + ' Invoice GST Mismatches (Δ ' + fmtMoney(s.reconciliationTotalDelta) + ')';
+      alertText.textContent = s.reconciliationMismatchCount + ' Billing Mismatches (' +
+        fmtReconciliationVariance(s.reconciliationTotalDelta, s.activeOrdersCount, s.reconciliationMissingTotalCount) + ')';
       badgeAudit.className = 'tab-badge warn';
       badgeAudit.textContent = s.reconciliationMismatchCount;
     } else {
       alertBtn.className = 'alert-chip ok';
-      alertText.textContent = 'Invoices & Ledger Balanced';
+      alertText.textContent = 'Billing Amounts Match';
       badgeAudit.className = 'tab-badge ok';
       badgeAudit.textContent = 'OK';
     }
@@ -384,16 +390,21 @@ function renderInventoryAuditTable() {
   document.querySelector('#inventory-audit-table tbody').innerHTML = html;
 }
 
+function fmtBilledAmount(amount) {
+  return amount == null ? '—' : fmtMoney(amount);
+}
+
 function loadGstReconciliation() {
   get('/api/reports/gst-reconciliation', function (data) {
     if (!data || !data.rows) return;
     var pill = document.getElementById('recon-summary-pill');
     if (data.mismatchCount > 0) {
       pill.className = 'status-pill cancelled';
-      pill.textContent = data.mismatchCount + ' of ' + data.totalChecked + ' Orders Mismatched (Δ ' + fmtMoney(data.totalDelta) + ')';
+      pill.textContent = data.mismatchCount + ' of ' + data.totalChecked + ' Orders Mismatched (' +
+        fmtReconciliationVariance(data.totalDelta, data.totalChecked, data.missingTotalCount) + ')';
     } else {
       pill.className = 'status-pill completed';
-      pill.textContent = 'All ' + data.totalChecked + ' Active Invoices Balanced';
+      pill.textContent = 'All ' + data.totalChecked + ' Active Orders Match';
     }
 
     var html = '';
@@ -403,7 +414,7 @@ function loadGstReconciliation() {
         ? '<span class="status-pill completed">Matched</span>'
         : '<span class="status-pill cancelled">Mismatch</span>';
 
-      var deltaStr = (r.delta > 0 ? '+' : '') + fmtMoney(r.delta);
+      var deltaStr = (r.delta > 0 ? '+' : '') + fmtBilledAmount(r.delta);
       var deltaStyle = r.matched ? 'color:#15803d' : 'color:#b91c1c;font-weight:700';
 
       html += '<tr>' +
@@ -411,10 +422,11 @@ function loadGstReconciliation() {
         '<td>' + r.date + '</td>' +
         '<td>' + r.customer + '</td>' +
         '<td>' + (r.coupon ? '<span class="gst-badge">' + r.coupon + '</span>' : '-') + '</td>' +
-        '<td class="r">' + fmtMoney(r.ledgerSubtotal) + '</td>' +
-        '<td class="r">-' + fmtMoney(r.ledgerDiscount) + '</td>' +
-        '<td class="r">' + fmtMoney(r.ledgerTax) + '</td>' +
-        '<td class="r"><strong>' + fmtMoney(r.ledgerTotal) + '</strong></td>' +
+        '<td class="r">' + fmtBilledAmount(r.ledgerSubtotal) + '</td>' +
+        '<td class="r">' + (r.ledgerDiscount == null ? '—' : '-' + fmtMoney(r.ledgerDiscount)) + '</td>' +
+        '<td class="r">' + fmtBilledAmount(r.ledgerTax) + '</td>' +
+        '<td class="r"><strong>' + fmtBilledAmount(r.ledgerTotal) + '</strong></td>' +
+        '<td class="r">' + fmtMoney(r.recalculatedSubtotal) + '</td>' +
         '<td class="r">-' + fmtMoney(r.invoiceDiscount) + '</td>' +
         '<td class="r">' + fmtMoney(r.invoiceTax) + '</td>' +
         '<td class="r"><strong>' + fmtMoney(r.invoiceTotal) + '</strong></td>' +
